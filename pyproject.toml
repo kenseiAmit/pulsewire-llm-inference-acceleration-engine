@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulsewire"
+version = "1.0.0"
+description = "LLM inference acceleration suite: KV-caching, lm_head-safe L1 pruning, 4-bit NF4/8-bit PTQ, 4-GPU TP/PP parallelism, and speculative decoding"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Amit Kumar", email = "kenseiamit@gmail.com"}]
+dependencies = [
+  "torch>=2.1.0,<3.0.0",
+  "transformers>=4.44.0,<5.0.0",
+  "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+  "bitsandbytes>=0.44.0",
+  "accelerate>=0.34.0",
+  "datasets>=2.18.0",
+  "evaluate>=0.4.2",
+  "rouge_score>=0.1.2",
+]
+dev = [
+  "pytest>=8.0.0",
+]
+
+[project.scripts]
+pulsewire = "pulsewire.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
