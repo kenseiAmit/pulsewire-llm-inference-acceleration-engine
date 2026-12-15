@@ -42,3 +42,10 @@
 ## Empirical Benchmark Charts
 
 | Latency Comparison | Throughput Comparison |
+| :---: | :---: |
+| ![Latency](docs/images/charts/fig1_latency_comparison.png) | ![Throughput](docs/images/charts/fig2_throughput_comparison.png) |
+| **Stage-Isolated Weight & Peak VRAM** | **ROUGE Quality Retention** |
+| ![Memory](docs/images/charts/fig3_memory_footprint.png) | ![ROUGE](docs/images/charts/fig4_rouge_quality.png) |
+
+## Quickstart
+
