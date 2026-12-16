@@ -1,0 +1,17 @@
+[
+  {
+    "K": 3,
+    "Mean Latency (s)": 1.0179,
+    "Throughput (tokens/s)": 24.56
+  },
+  {
+    "K": 5,
+    "Mean Latency (s)": 1.0234,
+    "Throughput (tokens/s)": 24.43
+  },
+  {
+    "K": 8,
+    "Mean Latency (s)": 1.0283,
+    "Throughput (tokens/s)": 24.31
+  }
+]
