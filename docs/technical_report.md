@@ -48,3 +48,27 @@ Because `Llama-3.2-1B` and `Llama-3.2-3B` are base pretrained causal models, a s
 | **Pruning (30% L1)** | 0.5917 | 0.5940 | 0.6242 | 41.95 | 0.0851 | 0.0274 | 0.0758 | 2,357.13 | 2,390.34 |
 | **Quantization (8-bit INT8)** | 1.9147 | 1.9184 | 1.9838 | 13.02 | 0.2106 | 0.0692 | 0.1751 | 1,429.13 | 1,468.37 |
 | **Quantization (4-bit NF4)** | 1.0163 | 1.0231 | 1.0552 | 24.42 | 0.1644 | 0.0497 | 0.1435 | 965.13 | 1,041.30 |
+| **Tensor Parallelism (4-GPU Sim)** | 0.2633 | 0.2650 | 0.2704 | 94.11 | 0.1868 | 0.0645 | 0.1636 | 589.28 | 597.59 |
+| **Pipeline Parallelism (4-GPU Sim, B=1)** | 0.6316 | 0.6365 | 0.6467 | 39.23 | 0.1868 | 0.0645 | 0.1636 | 589.28 | 597.59 |
+| **Target Only (Llama-3.2-3B)** | 1.0590 | 1.0584 | 1.0888 | 23.61 | 0.2187 | 0.0576 | 0.1805 | 6,127.84 | 6,184.61 |
+| **Speculative (3B + 1B Draft)** | 1.0475 | 1.0441 | 1.2783 | 23.87 | 0.2187 | 0.0576 | 0.1805 | 6,127.84 (+1B) | 8,561.12 |
+
+---
+
+## 4. Stage-by-Stage Technical Analysis & Qualitative Evidence
+
+### 4.1 Baseline Profiling (`torch.profiler`)
+PyTorch Profiler traces on the uncached baseline (`Self CUDA total = 711.48 ms`, `Self CPU total = 1.369 s`) confirmed that **79.85%** of CUDA execution time (`568.14 ms` across `2,825` calls) is consumed by `aten::mm` / Turing FP16 GEMM kernels (`turing_fp16_s1688gemm_fp16_*`), alongside `internal::gemvx` (`7.65%`) and `aten::_efficient_attention_forward` (`2.59%`).
+
+### 4.2 Architectural Optimization: KV-Caching
+Enabling `use_cache=True` caches past Key/Value states across autoregressive steps, cutting mean latency by **19.6%** and P99 latency by **32.2%** with **zero ROUGE loss**. Because `Llama-3.2-1B` uses Grouped-Query Attention (8 KV heads), peak VRAM rose by only `5.06 MB`.
+
+### 4.3 Model Compression: Unstructured L1 Pruning (30%)
+Applying `l1_unstructured` + `prune.remove()` across `112` transformer linear layers (excluding weight-tied `lm_head` to prevent ~500 MB mask duplication) verified **30.0%** weight sparsity. Because cuBLAS executes dense GEMMs regardless of zeros, memory (`2,357.13 MB`) and latency (`0.5917 s`) did not improve, while `ROUGE-1` dropped **54.4%** (`0.1868 -> 0.0851`) without recovery fine-tuning.
+
+### 4.4 Model Compression: Post-Training Quantization (`bitsandbytes`)
+Functional validation confirmed `112` quantized layers (`Linear8bitLt` / `Linear4bit`) and finite logits. **4-bit NF4** cut static weights by **59.1%** (`965.13 MB`) and isolated peak VRAM by **56.4%** (`1,041.30 MB`), while **8-bit INT8** cut peak VRAM to `1,468.37 MB` and achieved `ROUGE-1 = 0.2106`. At `batch_size=1` on T4, on-the-fly dequantization/outlier kernels added latency overhead (`1.0163 s` NF4, `1.9147 s` INT8).
+
+### 4.5 Distributed Inference: Tensor vs. Pipeline Parallelism
+We ran empirical hardware-grounded benchmarks on an NVIDIA Tesla T4 GPU:
+- **Tensor Parallelism (4-GPU Sim):** Measuring full-width (`0.1824 ms`) vs. `1/4`-sharded (`0.0794 ms`, `scale=0.435`) FP16 linear layers + measured `0.0235 ms` PCIe hops across 32 `all_reduce` barriers yielded `0.2633 s` mean latency (`94.11 tok/s`) and `589.28 MB/GPU`.
